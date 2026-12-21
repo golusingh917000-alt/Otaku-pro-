@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>OTAKU PRO</title>
+  <script src="https://tailwindcss.com"></script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body { background: #000; color: #fff; overscroll-behavior-y: none; font-family: system-ui, -apple-system, sans-serif; }
+    ::-webkit-scrollbar { display: none; }
+  </style>
+</head>
+<body class="bg-black text-white pb-20">
+  <header class="sticky top-0 z-40 bg-black/95 border-b border-zinc-900 px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <div class="w-7 h-7 rounded-full bg-[#F47521] flex items-center justify-center font-black text-black text-sm">O</div>
+      <span class="font-black tracking-wider text-lg text-[#F47521]">OTAKU PRO</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button onclick="loadSheetData()" class="p-2 rounded-full bg-zinc-900 text-zinc-300">↻</button>
+      <button onclick="switchTab('search')" class="p-2 rounded-full bg-zinc-900 text-zinc-300">🔍</button>
+    </div>
+  </header>
+
+  <main id="app-content" class="max-w-lg mx-auto"></main>
+
+  <div id="player-modal" class="fixed inset-0 z-50 bg-black hidden flex-col overflow-y-auto">
+    <div class="sticky top-0 z-10 bg-black/95 px-4 py-3 flex items-center justify-between border-b border-zinc-900">
+      <button onclick="closePlayer()" class="text-[#F47521] font-bold text-sm">← Back</button>
+      <span class="text-xs bg-zinc-900 text-[#F47521] px-2.5 py-1 rounded-full font-bold">Official HD</span>
+    </div>
+    <div class="w-full aspect-video bg-zinc-950">
+      <iframe id="yt-iframe" class="w-full h-full" src="" frameborder="0" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen></iframe>
+    </div>
+    <div class="p-4 space-y-4">
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h2 id="player-ep-title" class="font-bold text-base text-white"></h2>
+          <p class="text-[11px] text-zinc-400 mt-1">Official Stream • <span class="text-[#F47521]">Powered by YouTube</span></p>
+        </div>
+        <button onclick="toggleWatchlist()" class="px-3 py-1.5 rounded-lg bg-zinc-900 text-xs font-bold text-[#F47521] border border-zinc-800">+ Watchlist</button>
+      </div>
+      <div class="flex gap-2">
+        <button onclick="playPrevNext(-1)" class="flex-1 py-2.5 rounded-lg bg-zinc-900 text-xs font-bold">⏮ Prev Ep</button>
+        <button onclick="playPrevNext(1)" class="flex-1 py-2.5 rounded-lg bg-[#F47521] text-black text-xs font-black">Next Ep ⏭</button>
+      </div>
+      <div>
+        <h3 class="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-2">All Episodes</h3>
+        <div id="player-ep-list" class="space-y-2"></div>
+      </div>
+    </div>
+  </div>
+
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#0B0B0B] border-t border-zinc-900 flex justify-around py-2.5 text-[11px] font-bold">
+    <button onclick="switchTab('home')" id="nav-home" class="flex flex-col items-center text-[#F47521]"><span>🏠</span>Home</button>
+    <button onclick="switchTab('browse')" id="nav-browse" class="flex flex-col items-center text-zinc-400"><span>🎬</span>Browse</button>
+    <button onclick="switchTab('search')" id="nav-search" class="flex flex-col items-center text-zinc-400"><span>🔍</span>Search</button>
+    <button onclick="switchTab('library')" id="nav-library" class="flex flex-col items-center text-zinc-400"><span>📚</span>Library</button>
+  </nav>
+
+  <script>
+    const CSV_URL = "https://google.com";
+    let allEpisodes = [], seriesMap = {}, currentTab = 'home', currentSeries = null, currentEpIndex = 0, selectedLang = 'All', selectedSeason = 'All';
+
+    function extractVideoId(url) {
+      if (!url) return null;
+      const m = url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/))([a-zA-Z0-9_-]{11})/);
+      return m ? m[1] : null;
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      for (const line of text.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        const cols = []; let cur = '', inQ = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') inQ = !inQ;
+          else if (ch === ',' && !inQ) { cols.push(cur.trim()); cur = ''; }
+          else cur += ch;
+        }
+        cols.push(cur.trim());
+        rows.push(cols);
+      }
+      return rows;
+    }
+
+    async function loadSheetData() {
+      document.getElementById('app-content').innerHTML = '<div class="p-10 text-center text-zinc-400 text-sm">Loading Anime Catalog...</div>';
+      try {
+        const res = await fetch(CSV_URL);
+        const rows = parseCSV(await res.text());
+        allEpisodes = []; seriesMap = {};
+        rows.slice(1).forEach((cols, idx) => {
+          const rawTitle = cols[0] || ('Anime Episode ' + (idx + 1));
+          const linkCol = cols.find(c => extractVideoId(c)) || cols[1] || '';
+          const vid = extractVideoId(linkCol);
+          if (!vid) return;
+          const seriesName = rawTitle.split(/[-–:|(]/)[0].trim() || "Featured Anime";
+          const seasonMatch = rawTitle.match(/Season\s*\d+/i);
+          const season = seasonMatch ? seasonMatch[0] : "Season 1";
+          const langMatch = rawTitle.match(/\[(Hindi|English|Japanese)\]/i);
+          const lang = langMatch ? langMatch[1] : "Hindi";
+          const ep = { id: vid + idx, title: rawTitle, videoId: vid, series: seriesName, season, lang, thumb: 'https://ytimg.com' + vid + '/hqdefault.jpg' };
+          allEpisodes.push(ep);
+          if (!seriesMap[seriesName]) seriesMap[seriesName] = { name: seriesName, poster: ep.thumb, episodes: [] };
+          seriesMap[seriesName].episodes.push(ep);
+        });
+        render();
+      } catch (e) {
+        document.getElementById('app-content').innerHTML = '<div class="p-6 text-center text-red-400 text-sm">Unable to load catalog. Tap ↻ to retry.</div>';
+      }
+    }
+
+    function switchTab(tab) {
+      currentTab = tab; currentSeries = null;
+      ['home','browse','search','library'].forEach(t => {
+        document.getElementById('nav-' + t).className = 'flex flex-col items-center ' + (t === tab ? 'text-[#F47521]' : 'text-zinc-400');
+      });
+      render();
+    }
+
+    function openSeries(name) { currentSeries = seriesMap[name]; selectedSeason = 'All'; selectedLang = 'All'; render(); }
+
+    function openPlayer(seriesName, index) {
+      currentSeries = seriesMap[seriesName];
+      currentEpIndex = index;
+      const ep = currentSeries.episodes[index];
+      document.getElementById('player-ep-title').textContent = ep.title;
+      document.getElementById('yt-iframe').src = 'https://youtube.com' + ep.videoId + '?autoplay=1&rel=0&modestbranding=1&playsinline=1';
+      const cw = JSON.parse(localStorage.getItem('otaku_cw') || '[]').filter(x => x.id !== ep.id);
+      cw.unshift({ ...ep, seriesName });
+      localStorage.setItem('otaku_cw', JSON.stringify(cw.slice(0, 10)));
+      renderPlayerEpisodes();
+      document.getElementById('player-modal').classList.remove('hidden');
+      document.getElementById('player-modal').classList.add('flex');
+    }
+
+    function closePlayer() {
+      document.getElementById('yt-iframe').src = '';
+      document.getElementById('player-modal').classList.add('hidden');
+      document.getElementById('player-modal').classList.remove('flex');
+      render();
+    }
+
+    function playPrevNext(step) {
+      const next = currentEpIndex + step;
+      if (next >= 0 && next < currentSeries.episodes.length) openPlayer(currentSeries.name, next);
+    }
+
+    function renderPlayerEpisodes() {
+      document.getElementById('player-ep-list').innerHTML = currentSeries.episodes.map((ep, i) =>
+        '<div onclick="openPlayer(\'' + currentSeries.name.replace(/'/g, "\\'") + '\',' + i + ')" class="p-2.5 rounded-lg flex items-center gap-3 ' + (i === currentEpIndex ? 'bg-zinc-800 border border-[#F47521]' : 'bg-zinc-900') + '">' +
+        '<img src="' + ep.thumb + '" class="w-24 h-14 object-cover rounded" />' +
+        '<div class="flex-1 min-w-0"><p class="text-xs font-bold truncate">' + ep.title + '</p>' +
+        '<span class="text-[10px] text-[#F47521]">' + ep.season + ' • ' + ep.lang + '</span></div></div>'
+      ).join('');
+    }
+
+    function toggleWatchlist() {
+      if (!currentSeries) return;
+      let wl = JSON.parse(localStorage.getItem('otaku_wl') || '[]');
+      if (wl.includes(currentSeries.name)) wl = wl.filter(x => x !== currentSeries.name);
+      else wl.push(currentSeries.name);
+      localStorage.setItem('otaku_wl', JSON.stringify(wl));
+      alert('Watchlist Updated!');
+    }
+
+    function render() {
+      const box = document.getElementById('app-content');
+      const seriesList = Object.values(seriesMap);
+      if (currentSeries) {
+        const seasons = ['All', ...new Set(currentSeries.episodes.map(e => e.season))];
+        const filtered = currentSeries.episodes.filter(e => (selectedSeason === 'All' || e.season === selectedSeason) && (selectedLang === 'All' || e.lang.toLowerCase() === selectedLang.toLowerCase()));
+        box.innerHTML = '<div class="p-4 space-y-4">' +
+          '<button onclick="switchTab(\'home\')" class="text-[#F47521] text-xs font-bold">← Back to Home</button>' +
+          '<div class="flex gap-4 items-center">' +
+          '<img src="' + currentSeries.poster + '" class="w-28 h-36 object-cover rounded-xl border border-zinc-800" />' +
+          '<div><h1 class="text-lg font-black">' + currentSeries.name + '</h1>' +
+          '<p class="text-xs text-zinc-400 mt-1">' + currentSeries.episodes.length + ' Official Episodes</p>' +
