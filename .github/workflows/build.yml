@@ -1,0 +1,45 @@
+name: Build APK and AAB
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+      - name: Prepare Web Folder & Build Capacitor
+        run: |
+          mkdir -p www
+          cp index.html www/index.html
+          npm init -y
+          npm install @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+          cat << 'EOF' > capacitor.config.json
+          {
+            "appId": "com.otakupro.official",
+            "appName": "OTAKU PRO",
+            "webDir": "www"
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+      - name: Build APK & AAB
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug bundleRelease
+      - name: Upload APK and AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: OTAKU-PRO-APK-and-AAB
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
