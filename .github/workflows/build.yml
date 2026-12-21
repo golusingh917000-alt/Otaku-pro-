@@ -1,4 +1,4 @@
-name: Build APK and AAB
+name: Build APK and Signed Play Store AAB
 on:
   workflow_dispatch:
   push:
@@ -16,7 +16,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Prepare Web Folder & Build Capacitor
+      - name: Setup Native Android App
         run: |
           mkdir -p www
           cp index.html www/index.html
@@ -31,15 +31,16 @@ jobs:
           EOF
           npx cap add android
           npx cap sync android
-      - name: Build APK & AAB
+      - name: Generate Release Keystore & Build APK + Signed AAB
         run: |
+          keytool -genkey -v -keystore android/app/release-key.jks -keyalg RSA -keysize 2048 -validity 10000 -alias otakupro -storepass otaku1234 -keypass otaku1234 -dname "CN=OTAKU PRO, OU=App, O=OtakuPro, L=Lucknow, S=UP, C=IN"
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug bundleRelease
-      - name: Upload APK and AAB
+          ./gradlew assembleDebug bundleRelease -Pandroid.injected.signing.store.file=$GITHUB_WORKSPACE/android/app/release-key.jks -Pandroid.injected.signing.store.password=otaku1234 -Pandroid.injected.signing.key.alias=otakupro -Pandroid.injected.signing.key.password=otaku1234
+      - name: Upload APK and Signed AAB
         uses: actions/upload-artifact@v4
         with:
-          name: OTAKU-PRO-APK-and-AAB
+          name: OTAKU-PRO-PlayStore-Ready
           path: |
             android/app/build/outputs/apk/debug/app-debug.apk
             android/app/build/outputs/bundle/release/app-release.aab
