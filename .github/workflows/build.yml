@@ -16,7 +16,7 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '21'
-      - name: Setup Native Android App
+      - name: Setup Native Android App (Internal WebView Only)
         run: |
           mkdir -p www
           cp index.html www/index.html
@@ -26,7 +26,15 @@ jobs:
           {
             "appId": "com.otakupro.official",
             "appName": "OTAKU PRO",
-            "webDir": "www"
+            "webDir": "www",
+            "server": {
+              "allowNavigation": [
+                "otaku-pro.vercel.app",
+                "*.vercel.app",
+                "*.youtube.com",
+                "youtu.be"
+              ]
+            }
           }
           EOF
           npx cap add android
